@@ -1,0 +1,27 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="28"
+    android:viewportHeight="28">
+    <!-- Permeable dotted outer dome (9 crisp dots matching Sony Sound Connect) -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M6.9,15.6 A1.0,1.0 0 1,0 6.9,17.6 A1.0,1.0 0 1,0 6.9,15.6 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M6.0,12.1 A1.0,1.0 0 1,0 6.0,14.1 A1.0,1.0 0 1,0 6.0,12.1 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M7.1,8.7 A1.0,1.0 0 1,0 7.1,10.7 A1.0,1.0 0 1,0 7.1,8.7 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M9.7,6.0 A1.0,1.0 0 1,0 9.7,8.0 A1.0,1.0 0 1,0 9.7,6.0 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M14.0,4.7 A1.0,1.0 0 1,0 14.0,6.7 A1.0,1.0 0 1,0 14.0,4.7 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M18.3,6.0 A1.0,1.0 0 1,0 18.3,8.0 A1.0,1.0 0 1,0 18.3,6.0 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M20.9,8.7 A1.0,1.0 0 1,0 20.9,10.7 A1.0,1.0 0 1,0 20.9,8.7 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M22.0,12.1 A1.0,1.0 0 1,0 22.0,14.1 A1.0,1.0 0 1,0 22.0,12.1 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M21.1,15.6 A1.0,1.0 0 1,0 21.1,17.6 A1.0,1.0 0 1,0 21.1,15.6 Z" />
+    <!-- Person head -->
+    <path
+        android:pathData="M14,9.3 A2.6,2.6 0 1,0 14,14.5 A2.6,2.6 0 1,0 14,9.3 Z"
+        android:strokeWidth="1.85"
+        android:strokeColor="#FFFFFFFF" />
+    <!-- Person shoulders -->
+    <path
+        android:pathData="M9.5,20.5 C10.0,17.9 11.7,16.5 14,16.5 C16.3,16.5 18.0,17.9 18.5,20.5 Z"
+        android:strokeWidth="1.85"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineJoin="round" />
+</vector>

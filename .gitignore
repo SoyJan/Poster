@@ -1,0 +1,19 @@
+# Gradle / Android build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+.cxx/
+
+# Local environment & IDE files
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# Generated APKs & keystores
+*.apk
+*.aab
+*.jks
+*.keystore

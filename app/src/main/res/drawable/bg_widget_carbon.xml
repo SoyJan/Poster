@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#FF191B22"
+                android:centerColor="#FF101116"
+                android:endColor="#FF0A0B0E" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <!-- Acústico Intenso warm tangerine ember radial glow -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="radial"
+                android:centerX="0.24"
+                android:centerY="0.50"
+                android:gradientRadius="190dp"
+                android:startColor="#60FF6900"
+                android:centerColor="#1EE05C10"
+                android:endColor="#00000000" />
+            <corners android:radius="24dp" />
+            <stroke
+                android:width="1dp"
+                android:color="#24FFFFFF" />
+        </shape>
+    </item>
+</layer-list>

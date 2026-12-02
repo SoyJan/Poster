@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_widget_poster"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="12dp"
+    android:paddingTop="12dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="12dp">
+
+    <!-- Left: Crisp fitCenter product artwork (ZERO distortion!) -->
+    <ImageView
+        android:id="@+id/w_art"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="34"
+        android:contentDescription="@string/widget_4x2_label"
+        android:scaleType="fitCenter" />
+
+    <!-- Right: Native crisp typography, brand wordmark, codec & interactive controls -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="10dp"
+        android:layout_weight="66"
+        android:gravity="center_vertical"
+        android:orientation="vertical">
+
+        <!-- Top Row: Status Dot + Official Wordmark | Compact Battery -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/w_dot"
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:src="@drawable/bg_status_dot_green" />
+
+            <ImageView
+                android:id="@+id/w_wordmark"
+                android:layout_width="58dp"
+                android:layout_height="10dp"
+                android:layout_marginStart="6dp"
+                android:scaleType="fitStart" />
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <ImageView
+                android:id="@+id/w_bat_icon"
+                android:layout_width="21dp"
+                android:layout_height="11dp"
+                android:scaleType="fitCenter" />
+
+            <TextView
+                android:id="@+id/w_bat_pct"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:text="70%"
+                android:textColor="#FF141416"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Device Name -->
+        <TextView
+            android:id="@+id/w_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="WH-XB910N"
+            android:textColor="#FF141416"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <!-- Codec Logo + Hairline kHz · bit -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/w_codec_logo"
+                android:layout_width="36dp"
+                android:layout_height="15dp"
+                android:scaleType="fitStart" />
+
+            <TextView
+                android:id="@+id/w_specs"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="7dp"
+                android:background="@drawable/bg_specs_hairline_light"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingStart="6dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="2dp"
+                android:text="96 kHz · 32-bit"
+                android:textColor="#D6141416"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Bottom Action Slot 1: Sony ANC Translucent Editorial Icon-Only Capsule -->
+        <LinearLayout
+            android:id="@+id/action_row_anc"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_anc_capsule_light"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:visibility="gone"
+            android:weightSum="3">
+
+            <FrameLayout
+                android:id="@+id/btn_nc_anc"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/ic_nc_anc"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_anc_circle_idle"
+                    android:padding="6dp"
+                    android:src="@drawable/ic_sony_nc" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/btn_nc_ambient"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/ic_nc_ambient"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_anc_circle_idle"
+                    android:padding="6dp"
+                    android:src="@drawable/ic_sony_ambient" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/btn_nc_off"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/ic_nc_off"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_anc_circle_idle"
+                    android:padding="6dp"
+                    android:src="@drawable/ic_sony_nc_off" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <!-- Bottom Action Slot 2: Xiaomi TWS Toggle Pill -->
+        <LinearLayout
+            android:id="@+id/action_row_tws"
+            android:layout_width="match_parent"
+            android:layout_height="34dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_pill_tws_idle"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/tws_pill_dot"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:src="@drawable/bg_status_dot_orange" />
+
+            <TextView
+                android:id="@+id/btn_tws_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="7dp"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:text="10W · TWS L+R"
+                android:textColor="#FFFF8A2B"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Bottom Action Slot 3: Non-ANC Sony Status (DSEE / Connected) -->
+        <LinearLayout
+            android:id="@+id/action_row_status"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_pill_soft_light"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/w_dsee_logo"
+                android:layout_width="34dp"
+                android:layout_height="11dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/logo_dsee"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/w_status_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:text="Conectado"
+                android:textColor="#C2141416"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

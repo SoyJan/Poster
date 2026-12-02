@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SoundConnect</string>
+    <string name="notification_listener_label">SoundConnect Now Playing</string>
+    <string name="widget_4x2_label">SoundConnect · Póster 4×2</string>
+    <string name="widget_4x1_label">SoundConnect · Barra 4×1</string>
+    <string name="widget_2x2_label">SoundConnect · Mini 2×2</string>
+</resources>
