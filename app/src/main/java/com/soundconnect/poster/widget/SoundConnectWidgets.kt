@@ -70,8 +70,8 @@ class SoundConnectActionReceiver : BroadcastReceiver() {
 }
 
 /**
- * Populates all 3 Home Screen Widgets using 100% native Android TextViews, VectorDrawables,
- * and fitCenter ImageViews for razor-sharp rendering on QHD+/xxxhdpi One UI screens.
+ * Populates the 2x2 Home Screen Widget using native Android TextViews and fitCenter ImageViews
+ * for razor-sharp rendering on QHD+/xxxhdpi One UI screens. (4x1 and 4x2 widgets disabled.)
  */
 object SoundConnectWidgetUpdater {
 
@@ -83,12 +83,6 @@ object SoundConnectWidgetUpdater {
     fun updateAll(context: Context, state: HeadphoneUiState) {
         val manager = AppWidgetManager.getInstance(context) ?: return
 
-        val ids4x2 = manager.getAppWidgetIds(ComponentName(context, PosterWidget4x2Provider::class.java))
-        if (ids4x2.isNotEmpty()) update4x2(context, manager, ids4x2, state)
-
-        val ids4x1 = manager.getAppWidgetIds(ComponentName(context, CompactWidget4x1Provider::class.java))
-        if (ids4x1.isNotEmpty()) update4x1(context, manager, ids4x1, state)
-
         val ids2x2 = manager.getAppWidgetIds(ComponentName(context, MiniTileWidget2x2Provider::class.java))
         if (ids2x2.isNotEmpty()) update2x2(context, manager, ids2x2, state)
     }
@@ -98,6 +92,7 @@ object SoundConnectWidgetUpdater {
         try {
             val isCarbon = state.model.theme == PosterTheme.CARBON_EMBER
             val isXiaomi = state.model == SonyHeadphoneModel.XIAOMI_SOUND_POCKET
+            val isAirPods = state.model == SonyHeadphoneModel.AIRPODS_3
             val ink = if (isCarbon) INK_DARK else INK_LIGHT
             val batBmp = SurfaceCardRenderer.renderBatteryIcon(
                 level = state.batteryLevel,
@@ -119,7 +114,7 @@ object SoundConnectWidgetUpdater {
 
             ids.forEach { appWidgetId ->
                 val views = RemoteViews(context.packageName, R.layout.widget_poster_4x2).apply {
-                    setInt(R.id.widget_root, "setBackgroundResource", if (isCarbon) R.drawable.bg_widget_carbon else R.drawable.bg_widget_poster)
+                    setInt(R.id.widget_root, "setBackgroundResource", widgetBgRes(state.model.theme))
                     setOnClickPendingIntent(R.id.widget_root, openPending)
 
                     applyProductArt(context, this, R.id.w_art, state)
@@ -172,6 +167,21 @@ object SoundConnectWidgetUpdater {
                             setOnClickPendingIntent(R.id.btn_nc_off, broadcastPendingIntent(context, SoundConnectActionReceiver.ACTION_SET_NC_OFF, 304))
                         }
 
+                        isAirPods -> {
+                            setViewVisibility(R.id.action_row_anc, View.GONE)
+                            setViewVisibility(R.id.action_row_tws, View.GONE)
+                            setViewVisibility(R.id.action_row_status, View.VISIBLE)
+                            setViewVisibility(R.id.w_dsee_logo, View.GONE)
+                            setTextViewText(
+                                R.id.w_status_text,
+                                when {
+                                    state.airPods.hasLiveBle -> state.airPods.compactBatterySummary
+                                    state.isConnected -> "Conectado · BLE"
+                                    else -> "Desconectado"
+                                }
+                            )
+                        }
+
                         else -> {
                             setViewVisibility(R.id.action_row_anc, View.GONE)
                             setViewVisibility(R.id.action_row_tws, View.GONE)
@@ -199,6 +209,7 @@ object SoundConnectWidgetUpdater {
         try {
             val isCarbon = state.model.theme == PosterTheme.CARBON_EMBER
             val isXiaomi = state.model == SonyHeadphoneModel.XIAOMI_SOUND_POCKET
+            val isAirPods = state.model == SonyHeadphoneModel.AIRPODS_3
             val ink = if (isCarbon) INK_DARK else INK_LIGHT
             val batBmp = SurfaceCardRenderer.renderBatteryIcon(
                 level = state.batteryLevel,
@@ -211,6 +222,8 @@ object SoundConnectWidgetUpdater {
             val pillText = when {
                 isXiaomi && state.isTwsStereoMode -> "TWS · 10W"
                 isXiaomi -> "5W · IP67"
+                isAirPods && state.airPods.isLidOpen -> "ABIERTO"
+                isAirPods && state.airPods.inEarCount > 0 -> "EN OÍDO"
                 state.model.supportsAnc -> when (state.ncMode) {
                     NcMode.ANC -> "ANC"
                     NcMode.AMBIENT -> "AMBIENTE"
@@ -222,7 +235,7 @@ object SoundConnectWidgetUpdater {
 
             ids.forEach { appWidgetId ->
                 val views = RemoteViews(context.packageName, R.layout.widget_compact_4x1).apply {
-                    setInt(R.id.widget_root, "setBackgroundResource", if (isCarbon) R.drawable.bg_widget_carbon else R.drawable.bg_widget_poster)
+                    setInt(R.id.widget_root, "setBackgroundResource", widgetBgRes(state.model.theme))
                     setOnClickPendingIntent(R.id.widget_root, openPending)
 
                     applyProductArt(context, this, R.id.w_art, state)
@@ -230,7 +243,12 @@ object SoundConnectWidgetUpdater {
                     setTextViewText(R.id.w_name, displayName(state))
                     setTextColor(R.id.w_name, ink)
 
-                    setTextViewText(R.id.w_sub, "${state.codec.name} · ${state.codecSpecsText}")
+                    val subText = if (isAirPods && state.airPods.hasLiveBle) {
+                        state.airPods.compactBatterySummary
+                    } else {
+                        "${state.codec.name} · ${state.codecSpecsText}"
+                    }
+                    setTextViewText(R.id.w_sub, subText)
                     setTextColor(R.id.w_sub, if (isCarbon) 0xB8F4F5F7.toInt() else 0xB3141416.toInt())
 
                     setImageViewBitmap(R.id.w_bat_icon, batBmp)
@@ -277,7 +295,7 @@ object SoundConnectWidgetUpdater {
 
             ids.forEach { appWidgetId ->
                 val views = RemoteViews(context.packageName, R.layout.widget_mini_2x2).apply {
-                    setInt(R.id.widget_root, "setBackgroundResource", if (isCarbon) R.drawable.bg_widget_carbon else R.drawable.bg_widget_poster)
+                    setInt(R.id.widget_root, "setBackgroundResource", widgetBgRes(state.model.theme))
                     setOnClickPendingIntent(R.id.widget_root, openPending)
 
                     setImageViewResource(R.id.w_dot, dotRes(state, isCarbon))
@@ -296,6 +314,12 @@ object SoundConnectWidgetUpdater {
             }
         } catch (_: Exception) {
         }
+    }
+
+    private fun widgetBgRes(theme: PosterTheme): Int = when (theme) {
+        PosterTheme.CARBON_EMBER -> R.drawable.bg_widget_carbon
+        PosterTheme.CUPERTINO_GLASS -> R.drawable.bg_widget_cupertino
+        PosterTheme.STUDIO_POSTER -> R.drawable.bg_widget_poster
     }
 
     private fun styleAncButton(views: RemoteViews, iconViewId: Int, active: Boolean) {
@@ -319,7 +343,7 @@ object SoundConnectWidgetUpdater {
                 return
             }
         }
-        views.setImageViewResource(viewId, productRes(state.model))
+        views.setImageViewResource(viewId, productRes(state))
     }
 
     private fun displayName(state: HeadphoneUiState): String {
@@ -336,17 +360,24 @@ object SoundConnectWidgetUpdater {
         else -> R.drawable.bg_status_dot_green
     }
 
-    private fun productRes(model: SonyHeadphoneModel): Int = when (model) {
+    private fun productRes(state: HeadphoneUiState): Int = when (state.model) {
         SonyHeadphoneModel.WH_XB910N -> R.drawable.xb910n_official
         SonyHeadphoneModel.WH_CH720N -> R.drawable.wh_ch720n_official
         SonyHeadphoneModel.WH_CH520 -> R.drawable.wh_ch520_official
         SonyHeadphoneModel.WI_C100 -> R.drawable.wi_c100_official
         SonyHeadphoneModel.XIAOMI_SOUND_POCKET -> R.drawable.xiaomi_sound_pocket_official
+        SonyHeadphoneModel.AIRPODS_3 -> when (state.airPods.artVariant) {
+            com.soundconnect.poster.model.AirPodsArtVariant.BOTH_IN_EAR -> R.drawable.airpods_3_normal_use
+            com.soundconnect.poster.model.AirPodsArtVariant.LEFT_ONLY -> R.drawable.airpods_3_left
+            com.soundconnect.poster.model.AirPodsArtVariant.RIGHT_ONLY -> R.drawable.airpods_3_right
+            com.soundconnect.poster.model.AirPodsArtVariant.ON_CASE -> R.drawable.airpods_3_on_case
+        }
     }
 
     private fun wordmarkRes(brand: AudioBrand): Int = when (brand) {
         AudioBrand.SONY -> R.drawable.brand_sony_wordmark
         AudioBrand.XIAOMI -> R.drawable.brand_xiaomi_wordmark
+        AudioBrand.APPLE -> R.drawable.brand_apple_logo
     }
 
     private fun codecRes(codec: CodecType): Int = when (codec) {

@@ -80,6 +80,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.soundconnect.poster.R
+import com.soundconnect.poster.model.AirPodPlacement
+import com.soundconnect.poster.model.AirPodsArtVariant
+import com.soundconnect.poster.model.AirPodsTelemetry
 import com.soundconnect.poster.model.AudioBrand
 import com.soundconnect.poster.model.CodecType
 import com.soundconnect.poster.model.HeadphoneUiState
@@ -121,19 +124,35 @@ private val CarbonEmberOrange = Color(0xFFFF6900)
 private val CarbonEmberBright = Color(0xFFFF8A2B)
 private val CarbonEmberDeep = Color(0xFFFF5500)
 
+// Cupertino Glass (Apple AirPods 3) palette
+private val CupertinoBgTop = Color(0xFFF3F6FC)
+private val CupertinoBgMid = Color(0xFFE7EEF8)
+private val CupertinoBgBottom = Color(0xFFDCE4F2)
+private val CupertinoInk = Color(0xFF0F141E)
+private val CupertinoCardBg = Color(0x96FFFFFF)
+private val CupertinoCardBorder = Color(0xD6FFFFFF)
+private val CupertinoPillBg = Color(0x8CFFFFFF)
+private val CupertinoPillBorder = Color(0xCCFFFFFF)
+private val CupertinoBlue = Color(0xFF007AFF)
+private val CupertinoGreen = Color(0xFF30D158)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PosterScreen(
     headphoneState: HeadphoneUiState,
     nowPlaying: NowPlayingState,
     hasBluetoothPermission: Boolean,
+    hasBleScanPermission: Boolean = true,
     hasNotificationPermission: Boolean,
     hasPostNotificationPermission: Boolean,
     onRequestBluetoothPermission: () -> Unit,
+    onRequestBleScanPermission: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit,
     onRequestPostNotificationPermission: () -> Unit,
     onSelectNcMode: (NcMode) -> Unit,
     onToggleTwsStereo: () -> Unit,
+    onToggleAirPodsAutoPause: () -> Unit = {},
+    onPingAirPod: (String) -> Unit = {},
     onTogglePlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
@@ -142,21 +161,88 @@ fun PosterScreen(
     mdrDebugLogs: List<String> = emptyList(),
     onQueryNcDebug: () -> Unit = {}
 ) {
-    val isCarbonEmber = headphoneState.model.theme == PosterTheme.CARBON_EMBER
+    val activeTheme = headphoneState.model.theme
+    val isCarbonEmber = activeTheme == PosterTheme.CARBON_EMBER
+    val isCupertinoGlass = activeTheme == PosterTheme.CUPERTINO_GLASS
     val isXiaomiSpeaker = headphoneState.model == SonyHeadphoneModel.XIAOMI_SOUND_POCKET
+    val isAirPods = headphoneState.model == SonyHeadphoneModel.AIRPODS_3
     val isTwsStereoMode = headphoneState.isTwsStereoMode
     var showMdrDebugDialog by remember { mutableStateOf(false) }
 
-    // Smooth animated theme colors when switching between Sony (Studio Poster) and Xiaomi (Carbon Ember)
+    // Smooth animated theme colors when switching across Studio Poster (Sony), Carbon Ember (Xiaomi), and Cupertino Glass (Apple)
     val themeAnimSpec = tween<Color>(480, easing = FastOutSlowInEasing)
-    val bgTop by animateColorAsState(if (isCarbonEmber) CarbonBgTop else PosterBgTop, themeAnimSpec, label = "bgTop")
-    val bgMid by animateColorAsState(if (isCarbonEmber) CarbonBgMid else PosterBgMid, themeAnimSpec, label = "bgMid")
-    val bgBottom by animateColorAsState(if (isCarbonEmber) CarbonBgBottom else PosterBgBottom, themeAnimSpec, label = "bgBottom")
-    val inkColor by animateColorAsState(if (isCarbonEmber) CarbonInk else PosterInk, themeAnimSpec, label = "ink")
-    val cardBg by animateColorAsState(if (isCarbonEmber) CarbonCardBg else PosterCardBg, themeAnimSpec, label = "cardBg")
-    val cardBorder by animateColorAsState(if (isCarbonEmber) CarbonCardBorder else PosterCardBorder, themeAnimSpec, label = "cardBorder")
-    val pillBg by animateColorAsState(if (isCarbonEmber) CarbonPillBg else PosterPillBg, themeAnimSpec, label = "pillBg")
-    val pillBorder by animateColorAsState(if (isCarbonEmber) CarbonPillBorder else PosterCardBorder, themeAnimSpec, label = "pillBorder")
+    val bgTop by animateColorAsState(
+        when (activeTheme) {
+            PosterTheme.CARBON_EMBER -> CarbonBgTop
+            PosterTheme.CUPERTINO_GLASS -> CupertinoBgTop
+            PosterTheme.STUDIO_POSTER -> PosterBgTop
+        },
+        themeAnimSpec,
+        label = "bgTop"
+    )
+    val bgMid by animateColorAsState(
+        when (activeTheme) {
+            PosterTheme.CARBON_EMBER -> CarbonBgMid
+            PosterTheme.CUPERTINO_GLASS -> CupertinoBgMid
+            PosterTheme.STUDIO_POSTER -> PosterBgMid
+        },
+        themeAnimSpec,
+        label = "bgMid"
+    )
+    val bgBottom by animateColorAsState(
+        when (activeTheme) {
+            PosterTheme.CARBON_EMBER -> CarbonBgBottom
+            PosterTheme.CUPERTINO_GLASS -> CupertinoBgBottom
+            PosterTheme.STUDIO_POSTER -> PosterBgBottom
+        },
+        themeAnimSpec,
+        label = "bgBottom"
+    )
+    val inkColor by animateColorAsState(
+        when (activeTheme) {
+            PosterTheme.CARBON_EMBER -> CarbonInk
+            PosterTheme.CUPERTINO_GLASS -> CupertinoInk
+            PosterTheme.STUDIO_POSTER -> PosterInk
+        },
+        themeAnimSpec,
+        label = "ink"
+    )
+    val cardBg by animateColorAsState(
+        when (activeTheme) {
+            PosterTheme.CARBON_EMBER -> CarbonCardBg
+            PosterTheme.CUPERTINO_GLASS -> CupertinoCardBg
+            PosterTheme.STUDIO_POSTER -> PosterCardBg
+        },
+        themeAnimSpec,
+        label = "cardBg"
+    )
+    val cardBorder by animateColorAsState(
+        when (activeTheme) {
+            PosterTheme.CARBON_EMBER -> CarbonCardBorder
+            PosterTheme.CUPERTINO_GLASS -> CupertinoCardBorder
+            PosterTheme.STUDIO_POSTER -> PosterCardBorder
+        },
+        themeAnimSpec,
+        label = "cardBorder"
+    )
+    val pillBg by animateColorAsState(
+        when (activeTheme) {
+            PosterTheme.CARBON_EMBER -> CarbonPillBg
+            PosterTheme.CUPERTINO_GLASS -> CupertinoPillBg
+            PosterTheme.STUDIO_POSTER -> PosterPillBg
+        },
+        themeAnimSpec,
+        label = "pillBg"
+    )
+    val pillBorder by animateColorAsState(
+        when (activeTheme) {
+            PosterTheme.CARBON_EMBER -> CarbonPillBorder
+            PosterTheme.CUPERTINO_GLASS -> CupertinoPillBorder
+            PosterTheme.STUDIO_POSTER -> PosterCardBorder
+        },
+        themeAnimSpec,
+        label = "pillBorder"
+    )
 
     val weaveAlpha by animateFloatAsState(
         targetValue = if (isCarbonEmber) 1f else 0f,
@@ -227,44 +313,84 @@ fun PosterScreen(
             }
         }
 
-        // Studio lighting & Acústico Intenso Ember Glow behind the hero canvas
+        // Studio lighting, Acústico Intenso Ember Glow, or Cupertino Glass refractive sheen behind the hero canvas
         Canvas(modifier = Modifier.fillMaxSize()) {
-            if (isCarbonEmber) {
-                val emberCenter = Offset(size.width * 0.44f, size.height * 0.41f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colorStops = arrayOf(
-                            0.0f to CarbonEmberOrange.copy(alpha = 0.40f * emberGlowStrength),
-                            0.48f to Color(0xFFE05C10).copy(alpha = 0.14f * emberGlowStrength),
-                            1.0f to Color.Transparent
+            when {
+                isCarbonEmber -> {
+                    val emberCenter = Offset(size.width * 0.44f, size.height * 0.41f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.0f to CarbonEmberOrange.copy(alpha = 0.40f * emberGlowStrength),
+                                0.48f to Color(0xFFE05C10).copy(alpha = 0.14f * emberGlowStrength),
+                                1.0f to Color.Transparent
+                            ),
+                            center = emberCenter,
+                            radius = size.width * 0.78f
                         ),
-                        center = emberCenter,
-                        radius = size.width * 0.78f
-                    ),
-                    radius = size.width * 0.78f,
-                    center = emberCenter
-                )
-                val titaniumCenter = Offset(size.width * 0.74f, size.height * 0.06f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF9EAAC2).copy(alpha = 0.15f), Color.Transparent),
-                        center = titaniumCenter,
-                        radius = size.width * 0.62f
-                    ),
-                    radius = size.width * 0.62f,
-                    center = titaniumCenter
-                )
-            } else {
-                val studioCenter = Offset(size.width * 0.5f, size.height * 0.40f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xB8FFFFFF), Color.Transparent),
-                        center = studioCenter,
-                        radius = size.width * 0.85f
-                    ),
-                    radius = size.width * 0.85f,
-                    center = studioCenter
-                )
+                        radius = size.width * 0.78f,
+                        center = emberCenter
+                    )
+                    val titaniumCenter = Offset(size.width * 0.74f, size.height * 0.06f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFF9EAAC2).copy(alpha = 0.15f), Color.Transparent),
+                            center = titaniumCenter,
+                            radius = size.width * 0.62f
+                        ),
+                        radius = size.width * 0.62f,
+                        center = titaniumCenter
+                    )
+                }
+
+                isCupertinoGlass -> {
+                    // Top-left crisp frosted daylight specular
+                    val topLeft = Offset(size.width * 0.22f, size.height * 0.18f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xEBFFFFFF), Color.Transparent),
+                            center = topLeft,
+                            radius = size.width * 0.72f
+                        ),
+                        radius = size.width * 0.72f,
+                        center = topLeft
+                    )
+                    // Right refractive Cupertino sky mist
+                    val skyOrb = Offset(size.width * 0.80f, size.height * 0.34f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0x52A4C6FF), Color.Transparent),
+                            center = skyOrb,
+                            radius = size.width * 0.78f
+                        ),
+                        radius = size.width * 0.78f,
+                        center = skyOrb
+                    )
+                    // Soft studio highlight behind AirPods hero
+                    val centerGlow = Offset(size.width * 0.50f, size.height * 0.46f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xC0FFFFFF), Color.Transparent),
+                            center = centerGlow,
+                            radius = size.width * 0.76f
+                        ),
+                        radius = size.width * 0.76f,
+                        center = centerGlow
+                    )
+                }
+
+                else -> {
+                    val studioCenter = Offset(size.width * 0.5f, size.height * 0.40f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xB8FFFFFF), Color.Transparent),
+                            center = studioCenter,
+                            radius = size.width * 0.85f
+                        ),
+                        radius = size.width * 0.85f,
+                        center = studioCenter
+                    )
+                }
             }
         }
 
@@ -277,7 +403,7 @@ fun PosterScreen(
                 .padding(top = 14.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // TOP HEADER: Brand Wordmark + Name (Left) | Media Pill + Compact Battery (Right)
+            // TOP HEADER: Brand Wordmark + Name (Left) | Media Pill + Compact Battery / Wear Status (Right)
             Column {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -300,6 +426,7 @@ fun PosterScreen(
                                 headphoneState.isPoweredOff -> Color(0xFFDE6B78)
                                 isCarbonEmber && nowPlaying.isPlaying -> CarbonEmberOrange
                                 isCarbonEmber && headphoneState.isConnected -> CarbonEmberOrange.copy(alpha = 0.80f)
+                                isCupertinoGlass && headphoneState.isConnected -> CupertinoGreen
                                 nowPlaying.isPlaying -> Color(0xFF16A34A)
                                 headphoneState.isConnected -> Color(0xFF16A34A).copy(alpha = 0.65f)
                                 else -> inkColor.copy(alpha = 0.30f)
@@ -337,6 +464,16 @@ fun PosterScreen(
                                             modifier = Modifier.height(11.5.dp)
                                         )
                                     }
+
+                                    AudioBrand.APPLE -> {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.brand_apple_logo),
+                                            contentDescription = "Apple",
+                                            contentScale = ContentScale.Fit,
+                                            colorFilter = ColorFilter.tint(inkColor.copy(alpha = 0.88f)),
+                                            modifier = Modifier.height(15.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -356,7 +493,7 @@ fun PosterScreen(
                         )
                     }
 
-                    // Top-Right Column: Unified Media Pill + Compact Battery Directly Below
+                    // Top-Right Column: Unified Media Pill + Compact Battery or AirPods Wear Status
                     Column(horizontalAlignment = Alignment.End) {
                         MediaStatusPill(
                             nowPlaying = nowPlaying,
@@ -367,18 +504,27 @@ fun PosterScreen(
                             onClick = onTogglePlayPause
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        CompactBatteryBadge(
-                            level = headphoneState.batteryLevel,
-                            isCharging = headphoneState.isCharging,
-                            inkColor = inkColor,
-                            isDarkTheme = isCarbonEmber,
-                            modifier = Modifier.padding(end = 3.dp)
-                        )
+                        if (isAirPods && headphoneState.airPods.hasLiveBle) {
+                            AirPodsWearBadge(
+                                telemetry = headphoneState.airPods,
+                                inkColor = inkColor,
+                                modifier = Modifier.padding(end = 3.dp)
+                            )
+                        } else {
+                            CompactBatteryBadge(
+                                level = headphoneState.batteryLevel,
+                                isCharging = headphoneState.isCharging,
+                                inkColor = inkColor,
+                                isDarkTheme = isCarbonEmber,
+                                modifier = Modifier.padding(end = 3.dp)
+                            )
+                        }
                     }
                 }
 
                 // Discreet setup pills (shown ONLY until the user grants permissions)
-                if (!hasBluetoothPermission || !hasNotificationPermission || !hasPostNotificationPermission) {
+                val showBleChip = isAirPods && !hasBleScanPermission
+                if (!hasBluetoothPermission || showBleChip || !hasNotificationPermission) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -391,6 +537,13 @@ fun PosterScreen(
                                 onClick = onRequestBluetoothPermission
                             )
                         }
+                        if (showBleChip) {
+                            PermissionChip(
+                                label = "BLE AirPods",
+                                inkColor = inkColor,
+                                onClick = onRequestBleScanPermission
+                            )
+                        }
                         if (!hasNotificationPermission) {
                             PermissionChip(
                                 label = "Now Playing",
@@ -398,27 +551,25 @@ fun PosterScreen(
                                 onClick = onOpenNotificationSettings
                             )
                         }
-                        if (!hasPostNotificationPermission) {
-                            PermissionChip(
-                                label = "Notificación",
-                                inkColor = inkColor,
-                                onClick = onRequestPostNotificationPermission
-                            )
-                        }
                     }
                 }
             }
 
-            // HERO STAGE: Giant Official Product Art + Minimalist NC/AMB/OFF Capsule Directly Below (Sony ANC models)
+            // HERO STAGE: Official Product Art + Sony NC/AMB/OFF Capsule OR AirPods 3-Piece Battery Capsule
             HeroHeadphoneStage(
                 model = headphoneState.model,
                 ncMode = headphoneState.ncMode,
+                airPods = headphoneState.airPods,
                 isPlaying = nowPlaying.isPlaying,
                 isPoweredOff = headphoneState.isPoweredOff,
                 isNowPlayingVisible = nowPlaying.isActive,
                 isCarbonEmber = isCarbonEmber,
+                isCupertinoGlass = isCupertinoGlass,
                 isTwsStereoMode = isXiaomiSpeaker && isTwsStereoMode,
                 onSelectNcMode = onSelectNcMode,
+                inkColor = inkColor,
+                cardBg = cardBg,
+                cardBorder = cardBorder,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -447,7 +598,9 @@ fun PosterScreen(
                     codec = headphoneState.codec,
                     dseeEnabled = headphoneState.dseeEnabled,
                     specsText = headphoneState.codecSpecsText,
+                    airPods = headphoneState.airPods,
                     isCarbonEmber = isCarbonEmber,
+                    isCupertinoGlass = isCupertinoGlass,
                     isTwsStereoMode = isXiaomiSpeaker && isTwsStereoMode,
                     onToggleTwsStereo = {
                         if (isXiaomiSpeaker) {
@@ -508,7 +661,7 @@ fun PosterScreen(
                 onDismissRequest = { showMdrDebugDialog = false },
                 title = {
                     Text(
-                        text = "Sony MDR Hex Monitor",
+                        text = if (isAirPods) "Apple BLE Hex Monitor" else "Sony MDR Hex Monitor",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -530,7 +683,11 @@ fun PosterScreen(
                         )
                         Text(
                             text = if (mdrDebugLogs.isEmpty()) {
-                                "Sin paquetes todavía. Toca «Leer NC» o presiona el botón físico de tus audífonos."
+                                if (isAirPods) {
+                                    "Sin paquetes BLE 0x004C todavía. Abre el estuche o toca «Re-escanear»."
+                                } else {
+                                    "Sin paquetes todavía. Toca «Leer NC» o presiona el botón físico de tus audífonos."
+                                }
                             } else {
                                 mdrDebugLogs.joinToString("\n")
                             },
@@ -553,7 +710,7 @@ fun PosterScreen(
                 dismissButton = {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = onQueryNcDebug) {
-                            Text("Leer NC")
+                            Text(if (isAirPods) "Re-escanear" else "Leer NC")
                         }
                         TextButton(onClick = { showMdrDebugDialog = false }) {
                             Text("Cerrar")
@@ -562,6 +719,39 @@ fun PosterScreen(
                 }
             )
         }
+    }
+}
+
+@Composable
+private fun AirPodsWearBadge(
+    telemetry: AirPodsTelemetry,
+    inkColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val dotColor = when {
+        telemetry.inEarCount == 2 -> CupertinoGreen
+        telemetry.inEarCount == 1 -> Color(0xFFF59E0B)
+        telemetry.isLidOpen -> CupertinoBlue
+        else -> Color(0xFF94A3B8)
+    }
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.5.dp)
+                .clip(CircleShape)
+                .background(dotColor)
+        )
+        Text(
+            text = telemetry.wearSummary,
+            color = inkColor.copy(alpha = 0.80f),
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.15).sp
+        )
     }
 }
 
@@ -855,12 +1045,17 @@ private fun AnimatedEqualizerBars(
 private fun HeroHeadphoneStage(
     model: SonyHeadphoneModel,
     ncMode: NcMode,
+    airPods: AirPodsTelemetry,
     isPlaying: Boolean,
     isPoweredOff: Boolean,
     isNowPlayingVisible: Boolean,
     isCarbonEmber: Boolean,
+    isCupertinoGlass: Boolean,
     isTwsStereoMode: Boolean,
     onSelectNcMode: (NcMode) -> Unit,
+    inkColor: Color,
+    cardBg: Color,
+    cardBorder: Color,
     modifier: Modifier = Modifier
 ) {
     val infinite = rememberInfiniteTransition(label = "heroFloat")
@@ -878,14 +1073,17 @@ private fun HeroHeadphoneStage(
     )
 
     val isXiaomiSpeaker = model == SonyHeadphoneModel.XIAOMI_SOUND_POCKET
+    val isAirPods = model == SonyHeadphoneModel.AIRPODS_3
     val showAncCapsule = model.supportsAnc && !isPoweredOff
+    val showAirPodsControls = isAirPods && !isPoweredOff
 
     val artMaxHeight by animateDpAsState(
         targetValue = when {
+            isAirPods -> if (isNowPlayingVisible) 254.dp else 304.dp
             isXiaomiSpeaker && isTwsStereoMode -> if (isNowPlayingVisible) 318.dp else 356.dp
             isXiaomiSpeaker -> if (isNowPlayingVisible) 346.dp else 388.dp
-            showAncCapsule -> if (isNowPlayingVisible) 236.dp else 284.dp
-            else -> if (isNowPlayingVisible) 292.dp else 340.dp
+            showAncCapsule -> if (isNowPlayingVisible) 308.dp else 356.dp
+            else -> if (isNowPlayingVisible) 334.dp else 384.dp
         },
         animationSpec = tween(320, easing = FastOutSlowInEasing),
         label = "artHeight"
@@ -936,7 +1134,11 @@ private fun HeroHeadphoneStage(
         label = "twsTwinRot"
     )
 
-    val ringBaseColor = if (isCarbonEmber) CarbonEmberOrange else PosterInk
+    val ringBaseColor = when {
+        isCarbonEmber -> CarbonEmberOrange
+        isCupertinoGlass -> CupertinoInk
+        else -> PosterInk
+    }
     val ringMaxAlpha = if (isCarbonEmber) 0.34f else 0.16f
 
     Column(
@@ -945,7 +1147,9 @@ private fun HeroHeadphoneStage(
         verticalArrangement = Arrangement.Center
     ) {
         Box(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false),
             contentAlignment = Alignment.Center
         ) {
             // Subtle expanding acoustic ring when playing
@@ -954,7 +1158,14 @@ private fun HeroHeadphoneStage(
                 val ringAlpha = ((1f - pulseProgress) * ringMaxAlpha).coerceIn(0f, ringMaxAlpha)
                 Box(
                     modifier = Modifier
-                        .size(if (isXiaomiSpeaker) 276.dp else if (showAncCapsule) 210.dp else 236.dp)
+                        .size(
+                            when {
+                                isAirPods -> 240.dp
+                                isXiaomiSpeaker -> 276.dp
+                                showAncCapsule -> 256.dp
+                                else -> 276.dp
+                            }
+                        )
                         .scale(scale)
                         .border(1.dp, ringBaseColor.copy(alpha = ringAlpha), CircleShape)
                 )
@@ -980,29 +1191,52 @@ private fun HeroHeadphoneStage(
                 )
             }
 
-            // Primary Official Product Artwork (ZERO blurred dot beneath it!)
+            // Primary Official Product Artwork (AirPods 3 switches dynamically between Both / L / R / Case!)
+            val artTargetKey = if (isAirPods) {
+                Pair(model, airPods.artVariant)
+            } else {
+                Pair(model, AirPodsArtVariant.ON_CASE)
+            }
             Crossfade(
-                targetState = model,
-                animationSpec = tween(380, easing = FastOutSlowInEasing),
+                targetState = artTargetKey,
+                animationSpec = tween(320, easing = FastOutSlowInEasing),
                 label = "heroModelArt"
-            ) { currentModel ->
+            ) { (currentModel, podsVariant) ->
                 val drawableRes = when (currentModel) {
                     SonyHeadphoneModel.WH_XB910N -> R.drawable.xb910n_official
                     SonyHeadphoneModel.WH_CH720N -> R.drawable.wh_ch720n_official
                     SonyHeadphoneModel.WH_CH520 -> R.drawable.wh_ch520_official
                     SonyHeadphoneModel.WI_C100 -> R.drawable.wi_c100_official
                     SonyHeadphoneModel.XIAOMI_SOUND_POCKET -> R.drawable.xiaomi_sound_pocket_official
+                    SonyHeadphoneModel.AIRPODS_3 -> when (podsVariant) {
+                        AirPodsArtVariant.BOTH_IN_EAR -> R.drawable.airpods_3_normal_use
+                        AirPodsArtVariant.LEFT_ONLY -> R.drawable.airpods_3_left
+                        AirPodsArtVariant.RIGHT_ONLY -> R.drawable.airpods_3_right
+                        AirPodsArtVariant.ON_CASE -> R.drawable.airpods_3_on_case
+                    }
                 }
                 val isSpeaker = currentModel == SonyHeadphoneModel.XIAOMI_SOUND_POCKET
+                val isPods = currentModel == SonyHeadphoneModel.AIRPODS_3
+                val podsAspect = when (podsVariant) {
+                    AirPodsArtVariant.BOTH_IN_EAR -> 483f / 372f
+                    AirPodsArtVariant.LEFT_ONLY -> 234f / 371f
+                    AirPodsArtVariant.RIGHT_ONLY -> 233f / 371f
+                    AirPodsArtVariant.ON_CASE -> 524f / 507f
+                }
+                val podsHeightScale = when (podsVariant) {
+                    AirPodsArtVariant.ON_CASE -> 0.90f
+                    AirPodsArtVariant.BOTH_IN_EAR -> 0.86f
+                    AirPodsArtVariant.LEFT_ONLY, AirPodsArtVariant.RIGHT_ONLY -> 0.86f
+                }
                 Image(
                     painter = painterResource(id = drawableRes),
                     contentDescription = currentModel.defaultDisplayName,
                     contentScale = ContentScale.Fit,
                     colorFilter = if (isPoweredOff) grayscaleFilter else null,
-                    modifier = (if (isSpeaker) {
-                        Modifier.height(artMaxHeight).aspectRatio(606f / 1040f)
-                    } else {
-                        Modifier.fillMaxWidth().height(artMaxHeight)
+                    modifier = (when {
+                        isSpeaker -> Modifier.height(artMaxHeight).aspectRatio(606f / 1040f)
+                        isPods -> Modifier.height(artMaxHeight * podsHeightScale).aspectRatio(podsAspect)
+                        else -> Modifier.fillMaxWidth().height(artMaxHeight)
                     })
                         .offset(
                             x = mainOffsetX,
@@ -1022,13 +1256,224 @@ private fun HeroHeadphoneStage(
             exit = fadeOut(tween(220)) + shrinkVertically(tween(260))
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 SonyAncControlCapsule(
                     activeMode = ncMode,
                     onSelectMode = onSelectNcMode
                 )
             }
         }
+
+        // Apple AirPods 3 Frosted Cupertino Glass 3-Piece Battery Capsule (Auto-Pause active by default)
+        AnimatedVisibility(
+            visible = showAirPodsControls,
+            enter = fadeIn(tween(280)) + expandVertically(tween(300)),
+            exit = fadeOut(tween(220)) + shrinkVertically(tween(260))
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Spacer(modifier = Modifier.height(14.dp))
+                AirPodsBatteryCapsule(
+                    telemetry = airPods,
+                    inkColor = inkColor,
+                    cardBg = cardBg,
+                    cardBorder = cardBorder
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Frosted Cupertino Glass 3-piece battery & sensor capsule for AirPods (3rd generation):
+ * Left Pod (L) · Charging Case (Estuche) · Right Pod (R) with live 10%-step batteries,
+ * independent charging bolts, and In-Ear / Out / In-Case / Lid Open status.
+ */
+@Composable
+private fun AirPodsBatteryCapsule(
+    telemetry: AirPodsTelemetry,
+    inkColor: Color,
+    cardBg: Color,
+    cardBorder: Color
+) {
+    val capsuleShape = RoundedCornerShape(22.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 10.dp,
+                shape = capsuleShape,
+                ambientColor = Color(0x18182A4E),
+                spotColor = Color(0x18182A4E)
+            )
+            .clip(capsuleShape)
+            .background(cardBg)
+            .border(1.dp, cardBorder, capsuleShape)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AirPodSlotTile(
+            label = "L",
+            battery = telemetry.leftBattery,
+            isCharging = telemetry.leftCharging,
+            statusLabel = placementLabel(telemetry.leftPlacement, telemetry.hasLiveBle),
+            dotColor = placementDotColor(telemetry.leftPlacement, telemetry.hasLiveBle),
+            isPinging = false,
+            inkColor = inkColor,
+            modifier = Modifier.weight(1f)
+        )
+        AirPodSlotTile(
+            label = "Estuche",
+            battery = telemetry.caseBattery,
+            isCharging = telemetry.caseCharging,
+            statusLabel = when {
+                !telemetry.hasLiveBle -> "Esperando"
+                telemetry.isLidOpen -> "Tapa abierta"
+                telemetry.caseCharging -> "Cargando"
+                telemetry.caseBattery != null || telemetry.inEarCount > 0 -> "Cerrado"
+                else -> "Abre tapa"
+            },
+            dotColor = when {
+                telemetry.isLidOpen -> CupertinoBlue
+                telemetry.caseCharging -> CupertinoGreen
+                else -> Color.Transparent
+            },
+            isPinging = false,
+            inkColor = inkColor,
+            modifier = Modifier.weight(1f)
+        )
+        AirPodSlotTile(
+            label = "R",
+            battery = telemetry.rightBattery,
+            isCharging = telemetry.rightCharging,
+            statusLabel = placementLabel(telemetry.rightPlacement, telemetry.hasLiveBle),
+            dotColor = placementDotColor(telemetry.rightPlacement, telemetry.hasLiveBle),
+            isPinging = false,
+            inkColor = inkColor,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+private fun placementLabel(placement: AirPodPlacement, hasLiveBle: Boolean): String {
+    if (!hasLiveBle) return "Esperando"
+    return when (placement) {
+        AirPodPlacement.IN_EAR -> "En oído"
+        AirPodPlacement.OUT_OF_EAR -> "Fuera"
+        AirPodPlacement.IN_CASE -> "En estuche"
+        AirPodPlacement.UNKNOWN -> "Detectado"
+    }
+}
+
+private fun placementDotColor(placement: AirPodPlacement, hasLiveBle: Boolean): Color {
+    if (!hasLiveBle) return Color(0xFF94A3B8)
+    return when (placement) {
+        AirPodPlacement.IN_EAR -> CupertinoGreen
+        AirPodPlacement.IN_CASE -> CupertinoBlue
+        AirPodPlacement.OUT_OF_EAR -> Color(0xFF94A3B8)
+        AirPodPlacement.UNKNOWN -> Color(0xFF94A3B8)
+    }
+}
+
+@Composable
+private fun AirPodSlotTile(
+    label: String,
+    battery: Int?,
+    isCharging: Boolean,
+    statusLabel: String,
+    dotColor: Color,
+    isPinging: Boolean,
+    inkColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val tileShape = RoundedCornerShape(15.dp)
+    val tileBg by animateColorAsState(
+        targetValue = if (isPinging) CupertinoBlue.copy(alpha = 0.14f) else Color(0x7AFFFFFF),
+        animationSpec = tween(220),
+        label = "podTileBg_$label"
+    )
+    val tileBorder by animateColorAsState(
+        targetValue = if (isPinging) CupertinoBlue.copy(alpha = 0.65f) else Color(0x99FFFFFF),
+        animationSpec = tween(220),
+        label = "podTileBorder_$label"
+    )
+
+    Column(
+        modifier = modifier
+            .clip(tileShape)
+            .background(tileBg)
+            .border(1.dp, tileBorder, tileShape)
+            .padding(horizontal = 6.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                color = inkColor.copy(alpha = 0.72f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.1.sp
+            )
+            if (dotColor != Color.Transparent) {
+                Box(
+                    modifier = Modifier
+                        .size(5.5.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (battery != null) {
+                val fill = when {
+                    isCharging -> CupertinoGreen
+                    battery <= 20 -> Color(0xFFFF453A)
+                    else -> inkColor
+                }
+                BatteryVectorIcon(
+                    level = battery,
+                    isCharging = isCharging,
+                    fillColor = fill,
+                    strokeColor = inkColor,
+                    boltColor = Color.White,
+                    width = 20.dp,
+                    height = 10.5.dp
+                )
+                Text(
+                    text = "$battery%",
+                    color = inkColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.2).sp
+                )
+            } else {
+                Text(
+                    text = "—",
+                    color = inkColor.copy(alpha = 0.45f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = statusLabel,
+            color = inkColor.copy(alpha = 0.58f),
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1261,7 +1706,9 @@ private fun CodecCard(
     codec: CodecType,
     dseeEnabled: Boolean,
     specsText: String,
+    airPods: AirPodsTelemetry,
     isCarbonEmber: Boolean,
+    isCupertinoGlass: Boolean,
     isTwsStereoMode: Boolean,
     onToggleTwsStereo: () -> Unit,
     inkColor: Color,
@@ -1269,11 +1716,24 @@ private fun CodecCard(
     cardBorder: Color
 ) {
     val isXiaomi = model == SonyHeadphoneModel.XIAOMI_SOUND_POCKET
-    val shape = RoundedCornerShape(16.dp)
+    val isAirPods = model == SonyHeadphoneModel.AIRPODS_3
+    val shape = RoundedCornerShape(18.dp)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (isCupertinoGlass) {
+                    Modifier.shadow(
+                        elevation = 8.dp,
+                        shape = shape,
+                        ambientColor = Color(0x16182A4E),
+                        spotColor = Color(0x16182A4E)
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .clip(shape)
             .background(cardBg)
             .border(1.dp, cardBorder, shape)
@@ -1358,6 +1818,20 @@ private fun CodecCard(
                             letterSpacing = 0.6.sp
                         )
                     }
+                } else if (isAirPods) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(15.dp)
+                            .background(inkColor.copy(alpha = 0.16f))
+                    )
+                    Text(
+                        text = if (airPods.hasLiveBle) "BLE · En vivo" else "BLE · Espera",
+                        color = if (airPods.hasLiveBle) CupertinoInk.copy(alpha = 0.78f) else CupertinoInk.copy(alpha = 0.48f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.2.sp
+                    )
                 } else if (dseeEnabled) {
                     Box(
                         modifier = Modifier
@@ -1379,10 +1853,10 @@ private fun CodecCard(
             Spacer(modifier = Modifier.height(7.dp))
 
             // Working kHz · bit enclosed in an ultra-thin hairline outline
-            val outlineColor = if (isCarbonEmber) {
-                CarbonTitanium.copy(alpha = 0.45f)
-            } else {
-                PosterInk.copy(alpha = 0.72f)
+            val outlineColor = when {
+                isCarbonEmber -> CarbonTitanium.copy(alpha = 0.45f)
+                isCupertinoGlass -> CupertinoInk.copy(alpha = 0.22f)
+                else -> PosterInk.copy(alpha = 0.72f)
             }
             Box(
                 modifier = Modifier
@@ -1404,13 +1878,39 @@ private fun CodecCard(
             }
         }
 
-        // Right Anchor: Xiaomi interactive 5W/IP67 <-> 10W/STEREO badge OR Sony Hi-Res emblem
+        // Right Anchor: Xiaomi interactive badge, Apple AirPods BLE model chip, OR Sony Hi-Res emblem
         if (isXiaomi) {
             Spacer(modifier = Modifier.width(10.dp))
             XiaomiAcousticBadge(
                 isTwsStereoMode = isTwsStereoMode,
                 onClick = onToggleTwsStereo
             )
+        } else if (isAirPods) {
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color(0x88FFFFFF))
+                        .border(0.8.dp, CupertinoInk.copy(alpha = 0.12f), CircleShape)
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "0x${airPods.modelHex}",
+                        color = CupertinoInk.copy(alpha = 0.78f),
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(modifier = Modifier.height(5.dp))
+                Text(
+                    text = if (airPods.autoPauseEnabled) "Sensor oído · ON" else "Sensor oído · OFF",
+                    color = CupertinoInk.copy(alpha = 0.56f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
         } else if (codec.isHiRes) {
             Spacer(modifier = Modifier.width(10.dp))
             Image(

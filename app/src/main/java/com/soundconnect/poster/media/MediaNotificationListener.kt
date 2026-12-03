@@ -132,6 +132,28 @@ object MediaRepository {
         }
     }
 
+    fun pausePlayback(): Boolean {
+        val controller = activeController ?: return false
+        val state = controller.playbackState?.state
+        return if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING) {
+            controller.transportControls.pause()
+            true
+        } else {
+            false
+        }
+    }
+
+    fun resumePlayback(): Boolean {
+        val controller = activeController ?: return false
+        val state = controller.playbackState?.state
+        return if (state != PlaybackState.STATE_PLAYING && state != PlaybackState.STATE_BUFFERING) {
+            controller.transportControls.play()
+            true
+        } else {
+            false
+        }
+    }
+
     fun skipToPrevious() {
         activeController?.transportControls?.skipToPrevious()
     }
@@ -246,45 +268,93 @@ class MediaNotificationListener : NotificationListenerService() {
     }
 
     private fun publishWithIcon(controller: MediaController) {
-        val (iconBmp, isMono) = resolveSourceAppIcon(controller.packageName)
+        val (iconBmp, isMono) = resolveSourceAppIcon(controller)
         MediaRepository.publishFromController(controller, iconBmp, isMono)
     }
 
     /**
-     * Prefers the active notification's crisp monochrome smallIcon (ideal for the 14dp Studio Poster
-     * top-right badge), falling back to the installed app launcher icon if unavailable.
+     * Prefers the active MEDIA notification's crisp monochrome smallIcon (matching the
+     * MediaSession token or MediaStyle/CATEGORY_TRANSPORT — explicitly ignoring download,
+     * sync, or progress notifications from the same package!), falling back to the app
+     * launcher icon when unavailable.
      */
-    private fun resolveSourceAppIcon(packageName: String?): Pair<Bitmap?, Boolean> {
+    private fun resolveSourceAppIcon(controller: MediaController): Pair<Bitmap?, Boolean> {
+        val packageName = controller.packageName
         if (packageName.isNullOrBlank()) return null to true
+
         synchronized(iconCache) {
             val cached = iconCache[packageName]
             if (cached != null && cached.first != null && !cached.first!!.isRecycled) {
                 return cached
             }
         }
-        val resolved: Pair<Bitmap?, Boolean> = run {
-            try {
-                val notif = activeNotifications?.firstOrNull { it.packageName == packageName }?.notification
-                val smallIconDrawable = notif?.smallIcon?.loadDrawable(this)
-                if (smallIconDrawable != null) {
-                    return@run drawableToBitmap(smallIconDrawable, 64) to true
-                }
-            } catch (_: Exception) {
-            }
-            try {
-                val appDrawable = packageManager.getApplicationIcon(packageName)
-                drawableToBitmap(appDrawable, 64) to false
-            } catch (_: Exception) {
-                null to true
-            }
+
+        // 1. Strictly look for a real Media playback notification from this package
+        val mediaNotifIcon: Bitmap? = try {
+            val samePkg = activeNotifications
+                ?.filter { it.packageName == packageName }
+                .orEmpty()
+            val chosenNotif = findMatchingMediaNotification(samePkg, controller.sessionToken)
+            chosenNotif?.smallIcon?.loadDrawable(this)?.let { drawableToBitmap(it, 64) }
+        } catch (_: Exception) {
+            null
         }
-        if (resolved.first != null) {
+
+        if (mediaNotifIcon != null) {
+            val pair = mediaNotifIcon to true
             synchronized(iconCache) {
                 if (iconCache.size > 24) iconCache.clear()
-                iconCache[packageName] = resolved
+                iconCache[packageName] = pair
             }
+            return pair
         }
-        return resolved
+
+        // 2. Clean fallback to launcher icon (NOT cached permanently so the real monochrome
+        //    MediaStyle smallIcon takes over immediately once posted)
+        return try {
+            val appDrawable = packageManager.getApplicationIcon(packageName)
+            drawableToBitmap(appDrawable, 64) to false
+        } catch (_: Exception) {
+            null to true
+        }
+    }
+
+    private fun findMatchingMediaNotification(
+        notifications: List<StatusBarNotification>,
+        sessionToken: android.media.session.MediaSession.Token
+    ): android.app.Notification? {
+        // Priority 1: Notification whose EXTRA_MEDIA_SESSION matches this exact MediaController token
+        val exactTokenMatch = notifications.firstOrNull { sbn ->
+            val extras = sbn.notification?.extras ?: return@firstOrNull false
+            val token = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                extras.getParcelable(
+                    android.app.Notification.EXTRA_MEDIA_SESSION,
+                    android.media.session.MediaSession.Token::class.java
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                extras.getParcelable(android.app.Notification.EXTRA_MEDIA_SESSION)
+            }
+            token != null && token == sessionToken
+        }?.notification
+        if (exactTokenMatch != null) return exactTokenMatch
+
+        // Priority 2: Any real MediaStyle / CATEGORY_TRANSPORT notification from the same app
+        // (explicitly rejecting download/progress/service notifications!)
+        return notifications.firstOrNull { sbn ->
+            val n = sbn.notification ?: return@firstOrNull false
+            val extras = n.extras
+            val hasProgress = (extras?.getInt(android.app.Notification.EXTRA_PROGRESS_MAX, 0) ?: 0) > 0 ||
+                (extras?.getBoolean(android.app.Notification.EXTRA_PROGRESS_INDETERMINATE, false) == true)
+            if (hasProgress || n.category == android.app.Notification.CATEGORY_PROGRESS) {
+                return@firstOrNull false
+            }
+            val template = extras?.getString(android.app.Notification.EXTRA_TEMPLATE).orEmpty()
+            val hasMediaSession = extras?.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION) == true
+            hasMediaSession ||
+                template.contains("MediaStyle", ignoreCase = true) ||
+                n.category == android.app.Notification.CATEGORY_TRANSPORT
+        }?.notification
     }
 
     private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {

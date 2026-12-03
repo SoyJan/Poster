@@ -155,8 +155,13 @@ class SonyMdrClient(private val context: Context) {
             "AC:EF:92:DD:C0:BD"
         )
 
+        // Official Apple AirPods Accessory Protocol (AAP) Service UUID (normal + byte-reversed)
+        private val APPLE_AIRPODS_UUID_1: UUID = UUID.fromString("74EC2172-0BAD-4D01-8F77-997B2BE0722A")
+        private val APPLE_AIRPODS_UUID_2: UUID = UUID.fromString("2A72E02B-7B99-778F-014D-AD0B7221EC74")
+
         private const val PREFS_NAME = "soundconnect_prefs"
         private const val KEY_TWS_STEREO = "xiaomi_tws_stereo"
+        private const val KEY_AIRPODS_AUTO_PAUSE = "airpods_auto_pause"
     }
 
     private val prefs by lazy {
@@ -171,18 +176,73 @@ class SonyMdrClient(private val context: Context) {
     private val connectMutex = Mutex()
     private val writeLock = Any()
     private val _state = MutableStateFlow(
-        HeadphoneUiState(isTwsStereoMode = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TWS_STEREO, false))
+        HeadphoneUiState(
+            isTwsStereoMode = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_TWS_STEREO, false),
+            airPods = com.soundconnect.poster.model.AirPodsTelemetry(
+                autoPauseEnabled = true
+            )
+        )
     )
     val state: StateFlow<HeadphoneUiState> = _state.asStateFlow()
 
     private val _debugLogs = MutableStateFlow<List<String>>(emptyList())
     val debugLogs: StateFlow<List<String>> = _debugLogs.asStateFlow()
 
+    private val airPodsBleMonitor by lazy {
+        AirPodsBleMonitor(
+            context = context,
+            scope = scope,
+            adapterProvider = { bluetoothAdapter },
+            isAirPodsConnectedProvider = {
+                val st = _state.value
+                st.model == SonyHeadphoneModel.AIRPODS_3 && st.isConnected && !st.isPoweredOff
+            },
+            isAutoPauseEnabledProvider = { true },
+            onTelemetryUpdate = { telemetry ->
+                _state.update { cur ->
+                    if (cur.model != SonyHeadphoneModel.AIRPODS_3) return@update cur
+                    val activePodBattery = listOfNotNull(telemetry.leftBattery, telemetry.rightBattery)
+                        .minOrNull()
+                    val anyPodCharging = telemetry.leftCharging || telemetry.rightCharging
+                    cur.copy(
+                        batteryLevel = activePodBattery ?: cur.batteryLevel,
+                        isCharging = anyPodCharging,
+                        airPods = telemetry.copy(
+                            autoPauseEnabled = true,
+                            pingingSide = null
+                        )
+                    )
+                }
+            },
+            onDebugLog = { msg -> recordTextDebugLine(msg) }
+        )
+    }
+
+    private val airPodsSonarPlayer by lazy {
+        AirPodsSonarPlayer(scope = scope) { activeSide ->
+            _state.update { cur ->
+                cur.copy(airPods = cur.airPods.copy(pingingSide = activeSide))
+            }
+        }
+    }
+
     fun debugSummaryHeader(): String {
         val st = _state.value
+        if (st.model == SonyHeadphoneModel.AIRPODS_3) {
+            val ap = st.airPods
+            return "Model=AIRPODS_3 (0x${ap.modelHex}) | BLE=${if (ap.hasLiveBle) "LIVE" else "WAIT"} [${airPodsBleMonitor.activeStrategy.name}] (rssi=${ap.rssi}) | L=${ap.leftBattery ?: "--"}% R=${ap.rightBattery ?: "--"}% C=${ap.caseBattery ?: "--"}% | ${ap.wearSummary}"
+        }
         val typeHex = "0x%02X".format(lastNcInquiredType)
         val detHex = detectedNcInquiredType?.let { "0x%02X".format(it) } ?: "null"
         return "Model=${st.model.name} | Proto=${activeProtocol.name} | ncType=$typeHex (init=$hasReceivedInitialNc, det=$detHex) | mode=${st.ncMode.name} | asmId=$lastAsmId amt=$lastAsmAmount"
+    }
+
+    private fun recordTextDebugLine(message: String) {
+        val ts = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        val line = "$ts $message"
+        Log.d(TAG, line)
+        _debugLogs.update { cur -> (cur + line).takeLast(32) }
     }
 
     private fun recordDebugFrame(dir: String, payload: ByteArray) {
@@ -191,10 +251,7 @@ class SonyMdrClient(private val context: Context) {
         val relevant = (cmd == CMD_CONNECT_RET_SUPPORT_FUNCTION) || (cmd in 0x60..0x69)
         if (!relevant) return
         val hex = payload.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
-        val ts = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
-        val line = "$ts $dir $hex"
-        Log.d(TAG, line)
-        _debugLogs.update { cur -> (cur + line).takeLast(32) }
+        recordTextDebugLine("$dir $hex")
     }
 
     fun queryNcAsmNow() {
@@ -250,6 +307,8 @@ class SonyMdrClient(private val context: Context) {
     private var lastNcInquiredType: Int = 0x17
     private var lastAsmId: Int = 0x00
     private var lastAsmAmount: Int = 20
+    @Volatile
+    private var lastAmbientEnforceMs: Long = 0L
     private var detectedPlayInquiredType: Int = 0x01
     @Volatile
     private var supportFunctionsDeferred: CompletableDeferred<Unit>? = null
@@ -314,9 +373,15 @@ class SonyMdrClient(private val context: Context) {
                         readStandardBattery(device)
                         refreshA2dpTelemetry()
                         if (resolvedModel.usesSonyMdr) {
+                            airPodsBleMonitor.stopScanning()
                             connectMdrAsync(device)
                         } else {
                             cancelMdrConnection()
+                            if (resolvedModel == SonyHeadphoneModel.AIRPODS_3) {
+                                airPodsBleMonitor.startScanning()
+                            } else {
+                                airPodsBleMonitor.stopScanning()
+                            }
                         }
                     }
                 }
@@ -326,6 +391,7 @@ class SonyMdrClient(private val context: Context) {
                         val disconnectedAddr = device?.address
                         if (disconnectedAddr == null || disconnectedAddr == activeDeviceAddress) {
                             cancelMdrConnection()
+                            airPodsSonarPlayer.stop()
                             hasLiveA2dpSpecs = false
                             _state.update {
                                 it.copy(
@@ -335,7 +401,7 @@ class SonyMdrClient(private val context: Context) {
                                     lastHudEvent = HudEvent(HudAction.POWER_OFF)
                                 )
                             }
-                            // If another supported device (e.g. Sony or Sound Pocket) is still connected, switch to it
+                            // If another supported device (Sony, Xiaomi, or AirPods) is still connected, switch to it
                             scanAndConnect(forceReconnect = false)
                         }
                     }
@@ -476,6 +542,14 @@ class SonyMdrClient(private val context: Context) {
             readStandardBattery(target)
             refreshA2dpTelemetry()
 
+            if (resolvedModel == SonyHeadphoneModel.AIRPODS_3) {
+                cancelMdrConnection()
+                airPodsBleMonitor.startScanning()
+                return@launch
+            } else {
+                airPodsBleMonitor.stopScanning()
+            }
+
             if (!connected || !resolvedModel.usesSonyMdr) {
                 cancelMdrConnection()
                 return@launch
@@ -507,6 +581,35 @@ class SonyMdrClient(private val context: Context) {
             val next = !cur.isTwsStereoMode
             prefs.edit().putBoolean(KEY_TWS_STEREO, next).apply()
             cur.copy(isTwsStereoMode = next)
+        }
+    }
+
+    fun toggleAirPodsAutoPause() {
+        _state.update { cur ->
+            val next = !cur.airPods.autoPauseEnabled
+            prefs.edit().putBoolean(KEY_AIRPODS_AUTO_PAUSE, next).apply()
+            cur.copy(airPods = cur.airPods.copy(autoPauseEnabled = next))
+        }
+    }
+
+    fun pingAirPod(side: String) {
+        if (_state.value.model != SonyHeadphoneModel.AIRPODS_3) return
+        airPodsSonarPlayer.ping(side)
+    }
+
+    fun notifyManualPlaybackToggle() {
+        airPodsBleMonitor.clearManualPauseOverride()
+    }
+
+    fun ensureBleMonitorRunning() {
+        if (_state.value.model == SonyHeadphoneModel.AIRPODS_3) {
+            airPodsBleMonitor.startScanning(forceRestart = false)
+        }
+    }
+
+    fun refreshBleMonitor() {
+        if (_state.value.model == SonyHeadphoneModel.AIRPODS_3) {
+            airPodsBleMonitor.startScanning(forceRestart = true)
         }
     }
 
@@ -561,11 +664,48 @@ class SonyMdrClient(private val context: Context) {
     }
 
     private fun buildV2NcAsmSetPayload(type: Int, mode: NcMode): ByteArray {
-        val safeAsmId = if (lastAsmId == 0x01) 0x01 else 0x00
-        val safeAsmAmount = lastAsmAmount.coerceIn(1, 20)
+        // Always disable Focus on Voice (0x00 = NORMAL) and force Ambient Sound to max (20/20 = 0x14)
+        val forcedAsmId = 0x00
+        val forcedAsmAmount = 20
         // ValueChangeStatus byte[2] MUST always be 0x01 (CHANGED); 0x00 (UNDER_CHANGING) locks Sound Connect controls.
         return when (type) {
-            0x15, 0x16, 0x17, 0x18, 0x19 -> when (mode) {
+            0x16 -> when (mode) {
+                // Hardware-verified on WH-XB910N: 8-byte payload!
+                // [0x68, 0x16, 0x01(CHANGED), totalEffect(0|1), ncAsmMode(0=NC,1=ASM), 0x02(LEVEL_ADJ), asmId(0=NORMAL,1=VOICE), asmAmount(1..20)]
+                NcMode.ANC -> byteArrayOf(
+                    CMD_NCASM_SET_PARAM.toByte(),
+                    0x16,
+                    0x01,
+                    0x01,
+                    0x00,
+                    0x02,
+                    forcedAsmId.toByte(),
+                    forcedAsmAmount.toByte()
+                )
+                NcMode.AMBIENT -> byteArrayOf(
+                    CMD_NCASM_SET_PARAM.toByte(),
+                    0x16,
+                    0x01,
+                    0x01,
+                    0x01,
+                    0x02,
+                    forcedAsmId.toByte(),
+                    forcedAsmAmount.toByte()
+                )
+                NcMode.OFF -> byteArrayOf(
+                    CMD_NCASM_SET_PARAM.toByte(),
+                    0x16,
+                    0x01,
+                    0x00,
+                    0x00,
+                    0x02,
+                    forcedAsmId.toByte(),
+                    forcedAsmAmount.toByte()
+                )
+            }
+            0x15, 0x17, 0x18, 0x19 -> when (mode) {
+                // Hardware-verified on WH-CH720N / XM5 / ULT WEAR: 7-byte payload!
+                // [0x68, type, 0x01(CHANGED), totalEffect(0|1), ncAsmMode(0=NC,1=ASM), asmId(0=NORMAL,1=VOICE), asmAmount(1..20)]
                 NcMode.ANC -> byteArrayOf(
                     CMD_NCASM_SET_PARAM.toByte(),
                     type.toByte(),
@@ -581,8 +721,8 @@ class SonyMdrClient(private val context: Context) {
                     0x01,
                     0x01,
                     0x01,
-                    safeAsmId.toByte(),
-                    safeAsmAmount.toByte()
+                    forcedAsmId.toByte(),
+                    forcedAsmAmount.toByte()
                 )
                 NcMode.OFF -> byteArrayOf(
                     CMD_NCASM_SET_PARAM.toByte(),
@@ -610,8 +750,8 @@ class SonyMdrClient(private val context: Context) {
                     0x01,
                     0x01,
                     0x00,
-                    safeAsmId.toByte(),
-                    safeAsmAmount.toByte()
+                    forcedAsmId.toByte(),
+                    forcedAsmAmount.toByte()
                 )
                 NcMode.OFF -> byteArrayOf(
                     CMD_NCASM_SET_PARAM.toByte(),
@@ -639,8 +779,8 @@ class SonyMdrClient(private val context: Context) {
                     0x01,
                     0x01,
                     0x01,
-                    safeAsmId.toByte(),
-                    safeAsmAmount.toByte()
+                    forcedAsmId.toByte(),
+                    forcedAsmAmount.toByte()
                 )
                 NcMode.OFF -> byteArrayOf(
                     CMD_NCASM_SET_PARAM.toByte(),
@@ -658,8 +798,8 @@ class SonyMdrClient(private val context: Context) {
     private fun buildV1NcAsmSetPayload(mode: NcMode): ByteArray {
         val effectOn = if (mode == NcMode.OFF) 0x00 else 0x01
         val ncValue = if (mode == NcMode.ANC) 0x02 else 0x00
-        val safeAsmId = if (lastAsmId == 0x01) 0x01 else 0x00
-        val asmAmount = if (mode == NcMode.AMBIENT) lastAsmAmount.coerceIn(1, 20) else 0x00
+        val forcedAsmId = 0x00
+        val asmAmount = if (mode == NcMode.AMBIENT) 20 else 0x00
         return byteArrayOf(
             CMD_NCASM_SET_PARAM.toByte(),
             0x02,
@@ -667,7 +807,7 @@ class SonyMdrClient(private val context: Context) {
             0x01,
             ncValue.toByte(),
             0x02,
-            safeAsmId.toByte(),
+            forcedAsmId.toByte(),
             asmAmount.toByte()
         )
     }
@@ -749,8 +889,39 @@ class SonyMdrClient(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
+    private fun isAirPodsDevice(device: BluetoothDevice?): Boolean {
+        if (device == null) return false
+        val uuids = try {
+            device.uuids?.map { it.uuid }.orEmpty()
+        } catch (_: SecurityException) {
+            emptyList()
+        }
+        if (APPLE_AIRPODS_UUID_1 in uuids || APPLE_AIRPODS_UUID_2 in uuids) {
+            return true
+        }
+        val name = try {
+            device.name?.uppercase()
+        } catch (_: SecurityException) {
+            null
+        }
+        if (name != null && name.contains("AIRPOD")) {
+            return true
+        }
+        val alias = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                device.alias?.uppercase()
+            } catch (_: SecurityException) {
+                null
+            }
+        } else {
+            null
+        }
+        return alias != null && alias.contains("AIRPOD")
+    }
+
+    @SuppressLint("MissingPermission")
     private fun isSupportedAudioDevice(device: BluetoothDevice?): Boolean {
-        return isSonyHeadset(device) || isXiaomiSoundPocket(device)
+        return isSonyHeadset(device) || isXiaomiSoundPocket(device) || isAirPodsDevice(device)
     }
 
     @SuppressLint("MissingPermission")
@@ -782,6 +953,7 @@ class SonyMdrClient(private val context: Context) {
         if (raw.isNullOrBlank()) return null
         val up = raw.uppercase()
         return when {
+            up.contains("AIRPOD") -> SonyHeadphoneModel.AIRPODS_3
             up.contains("SOUND POCKET") || up.contains("MDZ-37-DB") -> SonyHeadphoneModel.XIAOMI_SOUND_POCKET
             up.contains("WI-C100") || up.contains("WIC100") || up.contains("C100") -> SonyHeadphoneModel.WI_C100
             up.contains("WH-CH720") || up.contains("CH720") || up.contains("720N") -> SonyHeadphoneModel.WH_CH720N
@@ -796,6 +968,9 @@ class SonyMdrClient(private val context: Context) {
         if (device == null) return null
         if (isXiaomiSoundPocket(device)) {
             return SonyHeadphoneModel.XIAOMI_SOUND_POCKET
+        }
+        if (isAirPodsDevice(device)) {
+            return SonyHeadphoneModel.AIRPODS_3
         }
         val btName = try {
             device.name
@@ -1477,21 +1652,38 @@ class SonyMdrClient(private val context: Context) {
             }
         }
 
-        // Only update lastAsmId & lastAsmAmount from valid Ambient Sound payloads;
-        // Sony headsets often place 0x02 (INVALID/NOT_SET) in byte[5] while in NC or OFF.
         if (newMode == NcMode.AMBIENT) {
-            if (payload.size >= 6) {
-                val rawAsmId = payload[5].toInt() and 0xFF
-                if (rawAsmId in 0..1) {
-                    lastAsmId = rawAsmId
+            // 0x16 (WH-XB910N) is 8 bytes: [cmd, 0x16, 0x01, effect, mode, 0x02(settingType), asmId, asmAmount]
+            // 0x17 (WH-CH720N/XM5) is 7 bytes: [cmd, 0x17, 0x01, effect, mode, asmId, asmAmount]
+            val isEightByteLayout = (type == 0x16 && payload.size >= 8)
+            val rawAsmId = when {
+                isEightByteLayout -> payload[6].toInt() and 0xFF
+                payload.size >= 6 -> payload[5].toInt() and 0xFF
+                else -> 0x00
+            }
+            val rawAmt = when {
+                isEightByteLayout -> payload[7].toInt() and 0xFF
+                payload.size >= 7 -> payload[6].toInt() and 0xFF
+                else -> 20
+            }
+            if (rawAsmId in 0..1) lastAsmId = rawAsmId
+            if (rawAmt in 1..20) lastAsmAmount = rawAmt
+
+            // Automatically enforce Focus on Voice OFF (0x00) and max Ambient level (20/20)
+            // on WH-CH720N (resets to 2/20 on reboot) & WH-XB910N (heals any corrupted flash value).
+            val needsAmbientFix = (rawAsmId != 0x00) || (rawAmt != 20)
+            val now = System.currentTimeMillis()
+            if (needsAmbientFix && _state.value.model.supportsAnc && (now - lastAmbientEnforceMs > 1800L)) {
+                lastAmbientEnforceMs = now
+                scope.launch {
+                    delay(120L)
+                    val out = activeOutput ?: return@launch
+                    if (_state.value.ncMode != NcMode.AMBIENT) return@launch
+                    sendCommandWithAck(out, buildV2NcAsmSetPayload(type, NcMode.AMBIENT))
                 }
             }
-            if (payload.size >= 7) {
-                val amt = payload[6].toInt() and 0xFF
-                if (amt in 1..20) {
-                    lastAsmAmount = amt
-                }
-            }
+        } else {
+            lastAmbientEnforceMs = 0L
         }
 
         hasReceivedInitialNc = true
@@ -1671,6 +1863,8 @@ class SonyMdrClient(private val context: Context) {
 
     fun release() {
         connectionJob?.cancel()
+        airPodsBleMonitor.stopScanning()
+        airPodsSonarPlayer.stop()
         closeSocket()
         if (isReceiverRegistered) {
             try {

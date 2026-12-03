@@ -78,6 +78,22 @@ object SoundConnectController {
         getClient(context).toggleTwsStereoMode()
     }
 
+    fun toggleAirPodsAutoPause(context: Context) {
+        getClient(context).toggleAirPodsAutoPause()
+    }
+
+    fun pingAirPod(context: Context, side: String) {
+        getClient(context).pingAirPod(side)
+    }
+
+    fun ensureBleMonitorRunning(context: Context) {
+        getClient(context).ensureBleMonitorRunning()
+    }
+
+    fun refreshBleMonitor(context: Context) {
+        getClient(context).refreshBleMonitor()
+    }
+
     fun syncSurfacesNow(context: Context) {
         val appCtx = context.applicationContext
         val snapshot = currentState(appCtx)

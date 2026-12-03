@@ -63,12 +63,81 @@ data class NowPlayingState(
 
 enum class AudioBrand {
     SONY,
-    XIAOMI
+    XIAOMI,
+    APPLE
 }
 
 enum class PosterTheme {
     STUDIO_POSTER,
-    CARBON_EMBER
+    CARBON_EMBER,
+    CUPERTINO_GLASS
+}
+
+enum class AirPodPlacement {
+    IN_EAR,
+    OUT_OF_EAR,
+    IN_CASE,
+    UNKNOWN
+}
+
+enum class AirPodsArtVariant {
+    BOTH_IN_EAR,
+    LEFT_ONLY,
+    RIGHT_ONLY,
+    ON_CASE
+}
+
+data class AirPodsTelemetry(
+    val hasLiveBle: Boolean = false,
+    val leftBattery: Int? = null,
+    val rightBattery: Int? = null,
+    val caseBattery: Int? = null,
+    val leftCharging: Boolean = false,
+    val rightCharging: Boolean = false,
+    val caseCharging: Boolean = false,
+    val leftPlacement: AirPodPlacement = AirPodPlacement.UNKNOWN,
+    val rightPlacement: AirPodPlacement = AirPodPlacement.UNKNOWN,
+    val isLidOpen: Boolean = false,
+    val autoPauseEnabled: Boolean = true,
+    val pingingSide: String? = null,
+    val rssi: Int = 0,
+    val modelHex: String = "1320",
+    val lastPacketAtMs: Long = 0L
+) {
+    val inEarCount: Int
+        get() = (if (leftPlacement == AirPodPlacement.IN_EAR) 1 else 0) +
+            (if (rightPlacement == AirPodPlacement.IN_EAR) 1 else 0)
+
+    val artVariant: AirPodsArtVariant
+        get() = when {
+            !hasLiveBle -> AirPodsArtVariant.ON_CASE
+            leftPlacement == AirPodPlacement.IN_EAR && rightPlacement == AirPodPlacement.IN_EAR ->
+                AirPodsArtVariant.BOTH_IN_EAR
+            leftPlacement == AirPodPlacement.IN_EAR ->
+                AirPodsArtVariant.LEFT_ONLY
+            rightPlacement == AirPodPlacement.IN_EAR ->
+                AirPodsArtVariant.RIGHT_ONLY
+            else -> AirPodsArtVariant.ON_CASE
+        }
+
+    val wearSummary: String
+        get() = when {
+            !hasLiveBle -> "BLE en espera"
+            inEarCount == 2 -> "En ambos oídos"
+            leftPlacement == AirPodPlacement.IN_EAR -> "Solo oído izq."
+            rightPlacement == AirPodPlacement.IN_EAR -> "Solo oído der."
+            isLidOpen -> "Estuche abierto"
+            leftPlacement == AirPodPlacement.IN_CASE && rightPlacement == AirPodPlacement.IN_CASE -> "En el estuche"
+            else -> "Fuera de los oídos"
+        }
+
+    val compactBatterySummary: String
+        get() {
+            val l = leftBattery?.let { "L $it%${if (leftCharging) "⚡" else ""}" } ?: "L --"
+            val c = caseBattery?.let { "C $it%${if (caseCharging) "⚡" else ""}" }
+            val r = rightBattery?.let { "R $it%${if (rightCharging) "⚡" else ""}" } ?: "R --"
+            return if (c != null) "$l · $c · $r" else "$l · $r"
+        }
 }
 
 enum class SonyHeadphoneModel(
@@ -124,6 +193,15 @@ enum class SonyHeadphoneModel(
         supportsLdac = false,
         usesSonyMdr = false,
         defaultCodec = CodecType.SBC
+    ),
+    AIRPODS_3(
+        defaultDisplayName = "AirPods (3.ª gen.)",
+        brand = AudioBrand.APPLE,
+        theme = PosterTheme.CUPERTINO_GLASS,
+        supportsAnc = false,
+        supportsLdac = false,
+        usesSonyMdr = false,
+        defaultCodec = CodecType.AAC
     )
 }
 
@@ -140,6 +218,7 @@ data class HeadphoneUiState(
     val dseeEnabled: Boolean = false,
     val ncMode: NcMode = NcMode.ANC,
     val isTwsStereoMode: Boolean = false,
+    val airPods: AirPodsTelemetry = AirPodsTelemetry(),
     val lastHudEvent: HudEvent? = null,
     val remotePlayback: RemotePlaybackState = RemotePlaybackState()
 ) {

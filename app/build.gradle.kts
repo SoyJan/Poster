@@ -12,8 +12,8 @@ android {
         applicationId = "com.soundconnect.poster"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.5.2"
+        versionCode = 18
+        versionName = "1.7.1"
 
         vectorDrawables {
             useSupportLibrary = true

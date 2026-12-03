@@ -31,8 +31,8 @@ import com.soundconnect.poster.ui.PosterScreen
 class MainActivity : ComponentActivity() {
 
     private var hasBluetoothPermission by mutableStateOf(false)
+    private var hasBleScanPermission by mutableStateOf(false)
     private var hasNotificationListenerPermission by mutableStateOf(false)
-    private var hasPostNotificationPermission by mutableStateOf(true)
 
     private val bluetoothPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -43,12 +43,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val postNotificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasPostNotificationPermission = granted
-        if (granted) {
-            SoundConnectController.syncSurfacesNow(applicationContext)
+    private val bleScanPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        hasBleScanPermission = com.soundconnect.poster.bluetooth.AirPodsBleMonitor.hasBleScanPermission(this)
+        if (hasBleScanPermission) {
+            SoundConnectController.refreshBleMonitor(applicationContext)
         }
     }
 
@@ -135,11 +135,13 @@ class MainActivity : ComponentActivity() {
                 headphoneState = headphoneState,
                 nowPlaying = effectiveNowPlaying,
                 hasBluetoothPermission = hasBluetoothPermission,
+                hasBleScanPermission = hasBleScanPermission,
                 hasNotificationPermission = hasNotificationListenerPermission,
-                hasPostNotificationPermission = hasPostNotificationPermission,
+                hasPostNotificationPermission = true,
                 onRequestBluetoothPermission = { requestBluetoothConnect() },
+                onRequestBleScanPermission = { requestBleScanPermissions() },
                 onOpenNotificationSettings = { openNotificationAccessSettings() },
-                onRequestPostNotificationPermission = { requestPostNotifications() },
+                onRequestPostNotificationPermission = {},
                 onSelectNcMode = { mode ->
                     SoundConnectController.setNcMode(applicationContext, mode)
                 },
@@ -147,6 +149,7 @@ class MainActivity : ComponentActivity() {
                     SoundConnectController.toggleTwsStereoMode(applicationContext)
                 },
                 onTogglePlayPause = {
+                    mdrClient.notifyManualPlaybackToggle()
                     if (isRemotePrimary) {
                         mdrClient.sendRemotePlayPause(effectiveNowPlaying.isPlaying)
                     } else {
@@ -176,7 +179,13 @@ class MainActivity : ComponentActivity() {
                 },
                 mdrDebugHeader = mdrClient.debugSummaryHeader(),
                 mdrDebugLogs = mdrDebugLogs,
-                onQueryNcDebug = { mdrClient.queryNcAsmNow() }
+                onQueryNcDebug = {
+                    if (headphoneState.model == com.soundconnect.poster.model.SonyHeadphoneModel.AIRPODS_3) {
+                        SoundConnectController.refreshBleMonitor(applicationContext)
+                    } else {
+                        mdrClient.queryNcAsmNow()
+                    }
+                }
             )
         }
     }
@@ -187,6 +196,9 @@ class MainActivity : ComponentActivity() {
         if (hasBluetoothPermission) {
             SoundConnectController.ensureStarted(applicationContext)
             SoundConnectController.syncSurfacesNow(applicationContext)
+        }
+        if (hasBleScanPermission) {
+            SoundConnectController.ensureBleMonitorRunning(applicationContext)
         }
     }
 
@@ -199,8 +211,8 @@ class MainActivity : ComponentActivity() {
         } else {
             true
         }
+        hasBleScanPermission = com.soundconnect.poster.bluetooth.AirPodsBleMonitor.hasBleScanPermission(this)
         hasNotificationListenerPermission = MediaRepository.isNotificationAccessGranted(this)
-        hasPostNotificationPermission = DeviceNotificationManager.hasNotificationPermission(this)
     }
 
     private fun requestBluetoothConnect() {
@@ -212,13 +224,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestPostNotifications() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            postNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    private fun requestBleScanPermissions() {
+        val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            arrayOf(Manifest.permission.BLUETOOTH_SCAN)
         } else {
-            hasPostNotificationPermission = true
-            SoundConnectController.syncSurfacesNow(applicationContext)
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
         }
+        bleScanPermissionLauncher.launch(perms)
     }
 
     private fun openNotificationAccessSettings() {

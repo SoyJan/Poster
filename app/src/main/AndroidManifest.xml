@@ -5,7 +5,12 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- neverForLocation allows BLE scanning on Android 12–17 even when GPS/Location toggle is OFF -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
@@ -39,33 +44,7 @@
             </intent-filter>
         </service>
 
-        <!-- Home Screen Widget 4x2: Editorial Poster with interactive ANC / TWS controls -->
-        <receiver
-            android:name=".widget.PosterWidget4x2Provider"
-            android:exported="true"
-            android:label="@string/widget_4x2_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_info_4x2" />
-        </receiver>
-
-        <!-- Home Screen Widget 4x1: Compact Horizontal Bar -->
-        <receiver
-            android:name=".widget.CompactWidget4x1Provider"
-            android:exported="true"
-            android:label="@string/widget_4x1_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_info_4x1" />
-        </receiver>
-
-        <!-- Home Screen Widget 2x2: Mini Gallery Poster Tile -->
+        <!-- Home Screen Widget 2x2: Mini Gallery Poster Tile (only enabled widget) -->
         <receiver
             android:name=".widget.MiniTileWidget2x2Provider"
             android:exported="true"
@@ -78,7 +57,7 @@
                 android:resource="@xml/widget_info_2x2" />
         </receiver>
 
-        <!-- Handles interactive Widget/Notification controls and Bluetooth ACL connect wakeups -->
+        <!-- Handles Bluetooth ACL connect/disconnect wakeups -->
         <receiver
             android:name=".widget.SoundConnectActionReceiver"
             android:exported="false">
